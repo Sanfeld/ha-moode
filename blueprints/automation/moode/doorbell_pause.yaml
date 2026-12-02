@@ -96,6 +96,30 @@ blueprint:
         entity:
           filter:
             - domain: tts
+    announce_volume:
+      name: Announcement volume
+      description: >
+        How loud the announcement plays. 0 leaves the volume as it is. Set the players or
+        amplifiers this applies to below; their volume is put back after the announcement.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+          mode: slider
+    announce_volume_entities:
+      name: Announcement volume applies to
+      description: >
+        The players or amplifiers that get the announcement volume, e.g. the moOde rooms
+        that have their own volume, the zone (for its master volume) or the amplifiers.
+        Only those that are on are touched.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: media_player
     announce_time:
       name: Announcement length
       description: For "Turn the volume down" with an announcement - how long to wait for the announcement to finish before the volume goes down.
@@ -153,6 +177,8 @@ variables:
   action_mode: !input action_mode
   duck_entities: !input duck_entities
   duck_level: !input duck_level
+  announce_volume: !input announce_volume
+  announce_volume_entities: !input announce_volume_entities
   was_playing: "{{ players | select('is_state', 'playing') | list if action_mode == 'pause' else [] }}"
   saved_volumes: >-
     {%- set ns = namespace(items=[]) -%}
@@ -180,6 +206,28 @@ actions:
       - condition: template
         value_template: "{{ tts_engine | length > 0 and message | length > 0 }}"
     then:
+      - variables:
+          announce_saved: >-
+            {%- set ns = namespace(items=[]) -%}
+            {%- if (announce_volume | float(0)) > 0 -%}
+              {%- for e in announce_volume_entities
+                    if states(e) not in ['off', 'standby', 'unavailable', 'unknown']
+                    and state_attr(e, 'volume_level') is number -%}
+                {%- set ns.items = ns.items + [{'entity': e, 'volume': state_attr(e, 'volume_level')}] -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {{ ns.items }}
+      - alias: Set the announcement volume
+        if:
+          - condition: template
+            value_template: "{{ announce_saved | length > 0 }}"
+        then:
+          - action: media_player.volume_set
+            continue_on_error: true
+            target:
+              entity_id: "{{ announce_saved | map(attribute='entity') | list }}"
+            data:
+              volume_level: "{{ (announce_volume | float(0)) / 100 }}"
       - action: media_player.play_media
         continue_on_error: true
         target:
@@ -188,6 +236,18 @@ actions:
           media_content_type: music
           media_content_id: "media-source://tts/{{ tts_engine }}?message={{ message | urlencode }}"
           announce: true
+      - alias: Put the volume back after the announcement (volume-down mode turns its own down next)
+        repeat:
+          for_each: >-
+            {%- set ducked = saved_volumes | map(attribute='entity') | list -%}
+            {{ announce_saved | rejectattr('entity', 'in', ducked) | list }}
+          sequence:
+            - action: media_player.volume_set
+              continue_on_error: true
+              target:
+                entity_id: "{{ repeat.item.entity }}"
+              data:
+                volume_level: "{{ repeat.item.volume }}"
       - if:
           - condition: template
             value_template: "{{ saved_volumes | length > 0 }}"

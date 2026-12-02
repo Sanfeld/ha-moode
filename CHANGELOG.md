@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1 (unreleased)
+
+Doorbell pause blueprint:
+
+- New "Announcement volume": plays the announcement at a set volume on the players or
+  amplifiers you choose, and puts their volume back afterwards (0 leaves it as it is)
+
 ## 1.6.0 (2026-11-27)
 
 - **Master volume** ("one volume to rule them all"): a zone whose sender has Fixed volume
