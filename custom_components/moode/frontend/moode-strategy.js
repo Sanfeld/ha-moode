@@ -118,14 +118,27 @@ class MoodeMusicStrategy extends HTMLElement {
       if (!amp || !st(amp)) return [];
       const cards = [
         {
+          // a real power button for the amplifier: lit when it's on
+          type: "tile",
+          entity: amp,
+          name: "Power",
+          icon: "mdi:power",
+          vertical: true,
+          state_content: "state",
+          tap_action: { action: "toggle" },
+          icon_tap_action: { action: "toggle" },
+          grid_options: { columns: 3, rows: 2 },
+        },
+        {
           type: "tile",
           entity: amp,
           name: "Amplifier",
           icon: "mdi:amplifier",
-          tap_action: { action: "toggle" },
+          hide_state: true,
+          tap_action: { action: "more-info" },
           features_position: "bottom",
           features: [{ type: "media-player-volume-slider" }],
-          grid_options: { columns: 6, rows: 2 },
+          grid_options: { columns: 9, rows: 2 },
         },
       ];
       const input = onDevice(box.device_id, "amp_input");
@@ -138,7 +151,7 @@ class MoodeMusicStrategy extends HTMLElement {
           hide_state: true,
           features_position: "bottom",
           features: [{ type: "select-options" }],
-          grid_options: { columns: 6, rows: 2 },
+          grid_options: { columns: 12, rows: 2 },
         });
       return cards;
     };
@@ -481,8 +494,8 @@ if (!customElements.get("ll-strategy-dashboard-moode-music")) {
 
 /*
  * moode-room-card: one framed panel per room. It draws the room's name, icon and status
- * and lays its cards (Home Assistant's own tiles) out inside: a card meant for a full row
- * takes the full width, a half-width one (grid_options.columns 6) half of it.
+ * and lays its cards (Home Assistant's own tiles) out inside on a 12-column grid, each as
+ * wide as its grid_options.columns says (12 = full row, 6 = half, 3 = a quarter).
  *
  *   type: custom:moode-room-card
  *   entity: media_player.kitchen      # for the status (Playing / Idle / Off)
@@ -510,6 +523,7 @@ class MoodeRoomCard extends HTMLElement {
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `
       <style>
+        :host { display: block; margin: 10px 0 18px; }
         ha-card { padding: 10px 10px 12px; border-width: 1px; border-style: solid;
           border-color: rgba(var(--rgb-primary-text-color, 232, 234, 237), 0.18);
           background: rgba(var(--rgb-primary-text-color, 232, 234, 237), 0.035); }
@@ -520,8 +534,9 @@ class MoodeRoomCard extends HTMLElement {
         .status { font-size: 12px; padding: 2px 10px; border-radius: 10px;
           background: rgba(var(--rgb-primary-text-color, 232, 234, 237), 0.08); color: var(--secondary-text-color); }
         .status.on { background: rgba(var(--rgb-primary-color, 79, 195, 247), 0.18); color: var(--primary-color); }
-        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-        .full { grid-column: 1 / -1; }
+        .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
+        .grid > div { display: flex; flex-direction: column; }
+        .grid > div > * { flex: 1; }
       </style>
       <ha-card>
         <div class="head">
@@ -537,7 +552,8 @@ class MoodeRoomCard extends HTMLElement {
       const el = helpers.createCardElement(conf);
       el.hass = this._hass;
       const cell = document.createElement("div");
-      if ((conf.grid_options?.columns ?? 12) > 6) cell.className = "full";
+      const span = Math.max(1, Math.min(12, Number(conf.grid_options?.columns) || 12));
+      cell.style.gridColumn = `span ${span}`;
       cell.appendChild(el);
       grid.appendChild(cell);
       this._els.push(el);

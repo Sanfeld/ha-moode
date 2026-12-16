@@ -4,6 +4,8 @@
 
 - Dashboard: every room is now its own framed panel, with its name, icon and status
   (Playing / Idle / Off) at the top and its cards inside, so the rooms are clearly apart
+- Amplifiers get a real power button (lit when on) next to their volume slider; tapping
+  the volume tile no longer switches the amplifier off by accident
 
 ## 1.6.1 (unreleased)
 
