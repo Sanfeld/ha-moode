@@ -8,7 +8,8 @@
  *
  * Every time the dashboard opens it is rebuilt from what the moOde integration
  * currently has: zones, rooms, favourite stations, amplifiers and settings.
- * Only Home Assistant's built-in cards are used.
+ * Built from Home Assistant's own cards, plus a small frame card (moode-room-card,
+ * defined below) that groups each room's cards in one bordered panel.
  */
 
 const DOMAIN = "moode";
@@ -286,12 +287,12 @@ class MoodeMusicStrategy extends HTMLElement {
         if (n.includes(k)) return i;
       return "mdi:speaker";
     };
-    // All rooms in one column (so the page keeps its flow), each starting with its own
-    // name as a heading, so it's clear which volume, mode and station belong to which room.
+    // All rooms in one column (so the page keeps its flow), each in its own framed panel
+    // with its name, icon and status on top, so it's clear what belongs to which room.
     if (receivers.length) {
-      const cards = [{ type: "heading", heading: "Rooms", icon: "mdi:home-sound-in" }];
+      const sectionCards = [{ type: "heading", heading: "Rooms", icon: "mdi:home-sound-in" }];
       for (const r of receivers) {
-        cards.push({ type: "heading", heading: r.name, icon: roomIcon(r.name), heading_style: "subtitle" });
+        const cards = [];
         cards.push({
           type: "tile",
           entity: r.entity_id,
@@ -320,8 +321,16 @@ class MoodeMusicStrategy extends HTMLElement {
             });
         }
         cards.push(...ampCards(r));
+        sectionCards.push({
+          type: "custom:moode-room-card",
+          entity: r.entity_id,
+          name: r.name,
+          icon: roomIcon(r.name),
+          cards,
+          grid_options: { columns: 12 },
+        });
       }
-      musicSections.push({ type: "grid", cards });
+      musicSections.push({ type: "grid", cards: sectionCards });
     }
 
     if (!musicSections.length)
@@ -468,4 +477,95 @@ class MoodeMusicStrategy extends HTMLElement {
 
 if (!customElements.get("ll-strategy-dashboard-moode-music")) {
   customElements.define("ll-strategy-dashboard-moode-music", MoodeMusicStrategy);
+}
+
+/*
+ * moode-room-card: one framed panel per room. It draws the room's name, icon and status
+ * and lays its cards (Home Assistant's own tiles) out inside: a card meant for a full row
+ * takes the full width, a half-width one (grid_options.columns 6) half of it.
+ *
+ *   type: custom:moode-room-card
+ *   entity: media_player.kitchen      # for the status (Playing / Idle / Off)
+ *   name: Kitchen
+ *   icon: mdi:silverware-fork-knife
+ *   cards: [ ...cards... ]
+ */
+class MoodeRoomCard extends HTMLElement {
+  setConfig(config) {
+    if (!config || !Array.isArray(config.cards)) throw new Error("moode-room-card needs cards");
+    this._config = config;
+    this._els = null;
+    if (this.shadowRoot) this.shadowRoot.innerHTML = "";
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._els) this._build();
+    else this._els.forEach((el) => (el.hass = hass));
+    this._status();
+  }
+
+  async _build() {
+    this._els = [];
+    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.innerHTML = `
+      <style>
+        ha-card { padding: 10px 10px 12px; border-width: 1px; border-style: solid;
+          border-color: rgba(var(--rgb-primary-text-color, 232, 234, 237), 0.18);
+          background: rgba(var(--rgb-primary-text-color, 232, 234, 237), 0.035); }
+        .head { display: flex; align-items: center; gap: 10px; padding: 2px 4px 10px; }
+        .head ha-icon { --mdc-icon-size: 22px; color: var(--primary-color); }
+        .name { font-size: 16px; font-weight: 500; flex: 1; min-width: 0;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .status { font-size: 12px; padding: 2px 10px; border-radius: 10px;
+          background: rgba(var(--rgb-primary-text-color, 232, 234, 237), 0.08); color: var(--secondary-text-color); }
+        .status.on { background: rgba(var(--rgb-primary-color, 79, 195, 247), 0.18); color: var(--primary-color); }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .full { grid-column: 1 / -1; }
+      </style>
+      <ha-card>
+        <div class="head">
+          <ha-icon></ha-icon><span class="name"></span><span class="status"></span>
+        </div>
+        <div class="grid"></div>
+      </ha-card>`;
+    root.querySelector("ha-icon").setAttribute("icon", this._config.icon || "mdi:speaker");
+    root.querySelector(".name").textContent = this._config.name || "";
+    const grid = root.querySelector(".grid");
+    const helpers = await window.loadCardHelpers();
+    for (const conf of this._config.cards) {
+      const el = helpers.createCardElement(conf);
+      el.hass = this._hass;
+      const cell = document.createElement("div");
+      if ((conf.grid_options?.columns ?? 12) > 6) cell.className = "full";
+      cell.appendChild(el);
+      grid.appendChild(cell);
+      this._els.push(el);
+    }
+  }
+
+  _status() {
+    const el = this.shadowRoot?.querySelector(".status");
+    const st = this._hass?.states[this._config.entity]?.state;
+    if (!el) return;
+    const label = { playing: "Playing", paused: "Paused", idle: "Idle", off: "Off", on: "On",
+      unavailable: "Offline" }[st] ?? (st || "");
+    el.textContent = label;
+    el.classList.toggle("on", st === "playing");
+  }
+
+  getCardSize() {
+    return 2 + Math.ceil((this._config?.cards?.length || 0) * 0.8);
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: "auto", min_columns: 6 };
+  }
+}
+
+if (!customElements.get("moode-room-card")) {
+  customElements.define("moode-room-card", MoodeRoomCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "moode-room-card", name: "moOde room panel",
+    description: "Groups one room's cards in a framed panel with its name and status." });
 }

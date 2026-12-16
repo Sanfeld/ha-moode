@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.2 (unreleased)
+
+- Dashboard: every room is now its own framed panel, with its name, icon and status
+  (Playing / Idle / Off) at the top and its cards inside, so the rooms are clearly apart
+
 ## 1.6.1 (unreleased)
 
 Doorbell pause blueprint:
