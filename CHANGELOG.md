@@ -6,6 +6,9 @@
   (Playing / Idle / Off) at the top and its cards inside, so the rooms are clearly apart
 - Amplifiers get a real power button (lit when on) next to their volume slider; tapping
   the volume tile no longer switches the amplifier off by accident
+- Fix: a room's Station selector showed the last station picked there, not the one
+  the room is actually playing (for example after switching a room to Solo, which
+  resumes whatever it played last). It now shows the playing station, or nothing
 
 ## 1.6.1 (unreleased)
 

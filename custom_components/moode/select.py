@@ -309,7 +309,8 @@ class RoomStationSelect(_RoomBase):
     def __init__(self, coordinator, entry: MoodeConfigEntry) -> None:
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{self._box_id}_room_station"
-        self._chosen: str | None = None
+        self._urls: dict[str, str] = {}  # stream URL -> favourite name, to show what plays
+        self._urls_for: tuple = ()
 
     def _favs(self) -> dict[str, str]:
         s = self._sender()
@@ -319,16 +320,42 @@ class RoomStationSelect(_RoomBase):
     def options(self) -> list[str]:
         return list(self._favs()) or ["(no favourites)"]
 
+    async def _learn_urls(self) -> None:
+        """Which stream URL each favourite plays, so the select can show the station the
+        box is actually playing (not just the last one picked here)."""
+        favs = self._favs()
+        key = tuple(sorted(favs.items()))
+        if key == self._urls_for:
+            return
+        self._urls_for = key
+        urls = {}
+        for name, media_id in favs.items():
+            url = await self._resolve_station(media_id)
+            urls[url] = name
+        self._urls = urls
+        self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if tuple(sorted(self._favs().items())) != self._urls_for:
+            self.hass.async_create_task(self._learn_urls(), "moode learn favourite urls")
+        super()._handle_coordinator_update()
+
     @property
     def current_option(self) -> str | None:
-        return self._chosen if self._mode() == MODE_SOLO and self._chosen in self._favs() else None
+        """The favourite this room is playing on its own right now (None if it's playing
+        something else, nothing, or the zone)."""
+        d = self.coordinator.data
+        if self._mode() != MODE_SOLO or d is None or not d.file:
+            return None
+        return self._urls.get(d.file)
 
     async def async_select_option(self, option: str) -> None:
         favs = self._favs()
         if option not in favs:
             raise HomeAssistantError("Set favourite stations on the zone's sender first.")
         url = await self._resolve_station(favs[option])
-        self._chosen = option
+        self._urls[url] = option
         await self._wrap(self._go_solo(url))
 
 
